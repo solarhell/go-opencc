@@ -1,0 +1,7 @@
+go-opencc
+Copyright 2026 solarhell
+
+This product includes configuration files, dictionary data, and test cases
+derived from Open Chinese Convert (OpenCC) ver.1.4.2
+(https://github.com/BYVoid/OpenCC), Copyright 2010-2026 Carbo Kuo and
+contributors, licensed under the Apache License, Version 2.0.
