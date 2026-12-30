@@ -1,15 +1,17 @@
 package opencc
 
 import (
+	"compress/gzip"
 	"embed"
 	"encoding/json"
 	"fmt"
+	"io"
 	"path"
 	"strings"
 	"sync"
 )
 
-//go:embed data/config/*.json data/dictionary/*.txt
+//go:embed data/config/*.json data/dictionary/*.txt.gz
 var embeddedData embed.FS
 
 type rawConfig struct {
@@ -37,49 +39,57 @@ type rawDict struct {
 	Entries       map[string]string `json:"entries"`
 }
 
-var (
-	dictCacheMu sync.Mutex
-	dictCache   = map[string]*dictTrie{}
-)
+type dictCacheEntry struct {
+	once sync.Once
+	trie *dictTrie
+	err  error
+}
+
+var dictCache sync.Map // map[string]*dictCacheEntry
 
 func loadEmbeddedDict(fileName string) (*dictTrie, error) {
 	base := normalizeDictFileName(fileName)
 
-	dictCacheMu.Lock()
-	if cached, ok := dictCache[base]; ok {
-		dictCacheMu.Unlock()
-		return cached, nil
-	}
-	dictCacheMu.Unlock()
+	rawEntry, _ := dictCache.LoadOrStore(base, &dictCacheEntry{})
+	entry := rawEntry.(*dictCacheEntry)
+	entry.once.Do(func() {
+		f, err := embeddedData.Open("data/dictionary/" + base)
+		if err != nil {
+			entry.err = fmt.Errorf("opencc: load dictionary %q: %w", base, err)
+			return
+		}
+		defer f.Close()
 
-	raw, err := embeddedData.ReadFile("data/dictionary/" + base)
-	if err != nil {
-		return nil, fmt.Errorf("opencc: load dictionary %q: %w", base, err)
-	}
-	trie := buildTrie(raw)
+		gz, err := gzip.NewReader(f)
+		if err != nil {
+			entry.err = fmt.Errorf("opencc: decompress dictionary %q: %w", base, err)
+			return
+		}
+		defer gz.Close()
 
-	dictCacheMu.Lock()
-	if cached, ok := dictCache[base]; ok {
-		dictCacheMu.Unlock()
-		return cached, nil
-	}
-	dictCache[base] = trie
-	dictCacheMu.Unlock()
-	return trie, nil
+		raw, err := io.ReadAll(gz)
+		if err != nil {
+			entry.err = fmt.Errorf("opencc: read dictionary %q: %w", base, err)
+			return
+		}
+		entry.trie = buildTrie(raw)
+	})
+	return entry.trie, entry.err
 }
 
 func normalizeDictFileName(fileName string) string {
 	base := path.Base(strings.ReplaceAll(fileName, "\\", "/"))
+	base = strings.TrimSuffix(base, ".gz")
 	switch {
 	case strings.HasSuffix(base, ".ocd2"):
-		return strings.TrimSuffix(base, ".ocd2") + ".txt"
+		base = strings.TrimSuffix(base, ".ocd2") + ".txt"
 	case strings.HasSuffix(base, ".ocd"):
-		return strings.TrimSuffix(base, ".ocd") + ".txt"
+		base = strings.TrimSuffix(base, ".ocd") + ".txt"
 	case strings.HasSuffix(base, ".txt"):
-		return base
 	default:
-		return base + ".txt"
+		base += ".txt"
 	}
+	return base + ".gz"
 }
 
 func parseConfigJSON(raw []byte, opts loadOptions) (*Converter, error) {

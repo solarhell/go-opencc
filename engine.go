@@ -4,6 +4,7 @@ import "strings"
 
 type dictMatcher interface {
 	matchPrefix(s string) (keyLen int, val string, ok bool)
+	canStart(r rune) bool
 }
 
 type groupMatchPolicy int
@@ -44,6 +45,15 @@ func (g *dictGroup) matchPrefix(s string) (int, string, bool) {
 	return 0, "", false
 }
 
+func (g *dictGroup) canStart(r rune) bool {
+	for _, d := range g.dicts {
+		if d.canStart(r) {
+			return true
+		}
+	}
+	return false
+}
+
 // conversion applies one dictionary or dictionary group across a string using
 // greedy left-to-right longest-prefix replacement.
 type conversion struct {
@@ -58,37 +68,32 @@ func (c *conversion) convert(s string) string {
 	}
 
 	var b strings.Builder
-	var changed bool
+	lastCopied := 0
 
 	pos := 0
 	for pos < len(s) {
 		kLen, val, ok := c.dict.matchPrefix(s[pos:])
 		if !ok {
-			step := nextUnmatchedStep(s[pos:])
-			if changed {
-				b.WriteString(s[pos : pos+step])
-			}
-			pos += step
+			pos += nextUnmatchedStep(c.dict, s[pos:])
 			continue
 		}
-		if !changed {
-			if val == s[pos:pos+kLen] {
-				pos += kLen
-				continue
-			}
-			changed = true
-			b.Grow(len(s) + len(s)/8)
-			if pos > 0 {
-				b.WriteString(s[:pos])
-			}
+		if val == s[pos:pos+kLen] {
+			pos += kLen
+			continue
 		}
+		if b.Cap() == 0 {
+			b.Grow(len(s) + len(s)/8)
+		}
+		b.WriteString(s[lastCopied:pos])
 		b.WriteString(val)
 		pos += kLen
+		lastCopied = pos
 	}
 
-	if !changed {
+	if lastCopied == 0 {
 		return s
 	}
+	b.WriteString(s[lastCopied:])
 	return b.String()
 }
 
@@ -122,7 +127,7 @@ func (m *maxMatchSegmenter) forEachSegment(s string, fn func(start, end int)) {
 	for pos < len(s) {
 		kLen, _, ok := m.dict.matchPrefix(s[pos:])
 		if !ok {
-			step := nextUnmatchedStep(s[pos:])
+			step := nextUnmatchedStep(m.dict, s[pos:])
 			segLen += step
 			pos += step
 			continue

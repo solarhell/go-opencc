@@ -201,6 +201,11 @@ func (t *dictTrie) matchPrefix(s string) (keyLen int, val string, ok bool) {
 	return keyLen, val, ok
 }
 
+func (t *dictTrie) canStart(r rune) bool {
+	_, ok := t.first[r]
+	return ok
+}
+
 func (t *dictTrie) findEdge(node *trieNode, r rune) (uint32, bool) {
 	start := node.edgeStart
 	count := node.edgeCount
@@ -236,18 +241,28 @@ func (t *dictTrie) findEdge(node *trieNode, r rune) (uint32, bool) {
 	return 0, false
 }
 
-// nextUnmatchedStep advances past one unmatched UTF-8 unit, preserving complete
-// Unicode Ideographic Description Sequences (U+2FF0..U+2FFF) intact as upstream
-// OpenCC does in UTF8Util::NextIdeographicDescriptionSequenceLength.
-func nextUnmatchedStep(s string) int {
-	if idsLen := nextIDSLength(s); idsLen > 0 {
-		return idsLen
+// nextUnmatchedStep advances past one unmatched UTF-8 unit (preserving complete
+// Unicode Ideographic Description Sequences U+2FF0..U+2FFF intact) and bulk-skips
+// any following runes that cannot begin a dictionary key.
+func nextUnmatchedStep(m dictMatcher, s string) int {
+	step := nextIDSLength(s)
+	if step == 0 {
+		_, step = utf8.DecodeRuneInString(s)
+		if step <= 0 {
+			step = 1
+		}
 	}
-	_, size := utf8.DecodeRuneInString(s)
-	if size <= 0 {
-		return 1
+	for step < len(s) {
+		r, size := utf8.DecodeRuneInString(s[step:])
+		if (r >= 0x2FF0 && r <= 0x2FFF) || m.canStart(r) {
+			break
+		}
+		if size <= 0 {
+			size = 1
+		}
+		step += size
 	}
-	return size
+	return step
 }
 
 func idsOperatorArity(r rune) int {

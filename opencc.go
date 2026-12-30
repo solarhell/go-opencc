@@ -12,35 +12,39 @@ import (
 	"sync"
 )
 
-// UpstreamVersion records the BYVoid/OpenCC dictionary & configuration release
+// UpstreamVersion records the BYVoid/OpenCC dictionary & configuration revision
 // embedded in this package.
-const UpstreamVersion = "ver.1.4.2"
+const UpstreamVersion = "27a9615"
 
 // Standard OpenCC conversion configurations.
 const (
-	S2T   = "s2t"   // Simplified Chinese to Traditional Chinese
-	T2S   = "t2s"   // Traditional Chinese to Simplified Chinese
-	S2TW  = "s2tw"  // Simplified Chinese to Traditional Chinese (Taiwan Standard)
-	TW2S  = "tw2s"  // Traditional Chinese (Taiwan Standard) to Simplified Chinese
-	S2HK  = "s2hk"  // Simplified Chinese to Traditional Chinese (Hong Kong variant)
-	HK2S  = "hk2s"  // Traditional Chinese (Hong Kong variant) to Simplified Chinese
-	S2TWP = "s2twp" // Simplified Chinese to Traditional Chinese (Taiwan Standard, with phrases)
-	TW2SP = "tw2sp" // Traditional Chinese (Taiwan Standard) to Simplified Chinese (Mainland phrases)
-	S2HKP = "s2hkp" // Simplified Chinese to Traditional Chinese (Hong Kong variant, with phrases)
-	HK2SP = "hk2sp" // Traditional Chinese (Hong Kong variant) to Simplified Chinese (Mainland phrases)
-	T2TW  = "t2tw"  // Traditional Chinese (OpenCC Standard) to Taiwan Standard
-	TW2T  = "tw2t"  // Traditional Chinese (Taiwan Standard) to OpenCC Standard
-	T2HK  = "t2hk"  // Traditional Chinese (OpenCC Standard) to Hong Kong variant
-	HK2T  = "hk2t"  // Traditional Chinese (Hong Kong variant) to OpenCC Standard
-	T2JP  = "t2jp"  // Traditional Chinese Characters (Kyūjitai) to New Japanese Kanji (Shinjitai)
-	JP2T  = "jp2t"  // New Japanese Kanji (Shinjitai) to Traditional Chinese Characters (Kyūjitai)
+	S2T    = "s2t"    // Simplified Chinese to Traditional Chinese
+	T2S    = "t2s"    // Traditional Chinese to Simplified Chinese
+	S2TW   = "s2tw"   // Simplified Chinese to Traditional Chinese (Taiwan Standard)
+	TW2S   = "tw2s"   // Traditional Chinese (Taiwan Standard) to Simplified Chinese
+	S2HK   = "s2hk"   // Simplified Chinese to Traditional Chinese (Hong Kong variant)
+	HK2S   = "hk2s"   // Traditional Chinese (Hong Kong variant) to Simplified Chinese
+	S2TWP  = "s2twp"  // Simplified Chinese to Traditional Chinese (Taiwan Standard, with phrases)
+	TW2SP  = "tw2sp"  // Traditional Chinese (Taiwan Standard) to Simplified Chinese (Mainland phrases)
+	S2HKP  = "s2hkp"  // Simplified Chinese to Traditional Chinese (Hong Kong variant, with phrases)
+	HK2SP  = "hk2sp"  // Traditional Chinese (Hong Kong variant) to Simplified Chinese (Mainland phrases)
+	T2TW   = "t2tw"   // Traditional Chinese (OpenCC Standard) to Taiwan Standard
+	TW2T   = "tw2t"   // Traditional Chinese (Taiwan Standard) to OpenCC Standard
+	T2HK   = "t2hk"   // Traditional Chinese (OpenCC Standard) to Hong Kong variant
+	HK2T   = "hk2t"   // Traditional Chinese (Hong Kong variant) to OpenCC Standard
+	T2JP   = "t2jp"   // Traditional Chinese Characters (Kyūjitai) to New Japanese Kanji (Shinjitai)
+	JP2T   = "jp2t"   // New Japanese Kanji (Shinjitai) to Traditional Chinese Characters (Kyūjitai)
+	S2Seal = "s2seal" // Simplified Chinese to Small Seal Script
+	T2Seal = "t2seal" // Traditional Chinese (OpenCC Standard) to Small Seal Script
+	Seal2T = "seal2t" // Small Seal Script to Traditional Chinese (OpenCC Standard)
 )
 
 var standardConfigs = []string{
 	HK2S, HK2SP, HK2T,
 	JP2T,
-	S2HK, S2HKP, S2T, S2TW, S2TWP,
-	T2HK, T2JP, T2S, T2TW,
+	S2HK, S2HKP, S2Seal, S2T, S2TW, S2TWP,
+	Seal2T,
+	T2HK, T2JP, T2S, T2Seal, T2TW,
 	TW2S, TW2SP, TW2T,
 }
 
@@ -93,6 +97,15 @@ func New(config string, opts ...Option) (*Converter, error) {
 		return nil, fmt.Errorf("opencc: read embedded config %q: %w", key, err)
 	}
 	return NewFromJSON(raw, opts...)
+}
+
+// MustNew is like New but panics if config is invalid.
+func MustNew(config string, opts ...Option) *Converter {
+	conv, err := New(config, opts...)
+	if err != nil {
+		panic(err)
+	}
+	return conv
 }
 
 // NewFromJSON constructs a Converter from an OpenCC JSON configuration

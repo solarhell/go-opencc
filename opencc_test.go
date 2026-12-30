@@ -1,8 +1,10 @@
 package opencc_test
 
 import (
+	"compress/gzip"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"slices"
 	"strings"
@@ -100,10 +102,20 @@ func TestConfigNormalizationAndErrors(t *testing.T) {
 func TestTofuRiskOption(t *testing.T) {
 	t.Parallel()
 
-	// Find a mapping present in TSCharactersExt.txt (annotated with @tofu-risk).
-	extRaw, err := os.ReadFile("data/dictionary/TSCharactersExt.txt")
+	// Find a mapping present in TSCharactersExt.txt.gz (annotated with @tofu-risk).
+	extFile, err := os.Open("data/dictionary/TSCharactersExt.txt.gz")
 	if err != nil {
-		t.Fatalf("read TSCharactersExt.txt: %v", err)
+		t.Fatalf("open TSCharactersExt.txt.gz: %v", err)
+	}
+	defer extFile.Close()
+	gz, err := gzip.NewReader(extFile)
+	if err != nil {
+		t.Fatalf("gzip reader: %v", err)
+	}
+	defer gz.Close()
+	extRaw, err := io.ReadAll(gz)
+	if err != nil {
+		t.Fatalf("read TSCharactersExt.txt.gz: %v", err)
 	}
 	var sampleKey, sampleVal string
 	for line := range strings.SplitSeq(string(extRaw), "\n") {
@@ -210,7 +222,7 @@ func TestZeroAllocUnchangedAndIDS(t *testing.T) {
 
 	// Ensure Configs returns a defensive copy.
 	cfgs := opencc.Configs()
-	if !slices.Contains(cfgs, opencc.T2S) || len(cfgs) != 16 {
+	if !slices.Contains(cfgs, opencc.T2S) || len(cfgs) != 19 {
 		t.Fatalf("unexpected Configs(): %v", cfgs)
 	}
 }
